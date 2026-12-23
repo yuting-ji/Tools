@@ -331,6 +331,39 @@
       }
     };
 
+    const STORAGE_KEY = 'antigravity_eldenring_v1';
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          currentClassKey,
+          currentStats
+        }));
+      } catch (e) {}
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const state = JSON.parse(raw);
+        if (state.currentClassKey && CLASSES[state.currentClassKey]) {
+          currentClassKey = state.currentClassKey;
+        }
+        if (state.currentStats && typeof state.currentStats === 'object') {
+          const base = CLASSES[currentClassKey].stats;
+          STAT_KEYS.forEach(k => {
+            const v = parseInt(state.currentStats[k], 10);
+            if (!isNaN(v)) {
+              currentStats[k] = Math.max(base[k], Math.min(99, v));
+            } else {
+              currentStats[k] = base[k];
+            }
+          });
+        }
+      } catch (e) {}
+    }
+
     // --- State Management ---
     let currentClassKey = 'vagabond';
     let currentStats = { ...CLASSES[currentClassKey].stats };
@@ -683,6 +716,7 @@
       
       const rankings = calculateBestStartingClasses();
       renderOptimizer(rankings);
+      saveState();
     }
 
     // Preset selection change
@@ -753,6 +787,7 @@
 
     // Initial Load
     window.onload = () => {
+      loadState();
       updateUI();
     };
   </script>

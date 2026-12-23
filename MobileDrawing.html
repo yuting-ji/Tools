@@ -251,6 +251,87 @@
             let historyIndex = -1;
             let isRespondingToHistory = false;
 
+            const STORAGE_KEY = 'antigravity_mobile_drawing_v1';
+
+            const persistToStorage = (stateObj) => {
+                if (isRespondingToHistory) return;
+                const payload = {
+                    baseWidth: stateObj ? stateObj.baseWidth : baseWidth,
+                    baseHeight: stateObj ? stateObj.baseHeight : baseHeight,
+                    json: stateObj ? stateObj.json : canvas.toJSON(['backgroundImage', 'selectable', 'evented', 'strokeUniform', 'id']),
+                    canvasSize: document.getElementById('canvas-size').value,
+                    canvasRatio: document.getElementById('canvas-ratio').value,
+                    canvasOrientation: document.getElementById('canvas-orientation').value,
+                    zoom: document.getElementById('zoom-slider').value,
+                    lineWidth: document.getElementById('line-width').value,
+                    fontSize: document.getElementById('font-size').value,
+                    currentColor: currentColor,
+                    stockId: document.getElementById('stock-id').value
+                };
+                try {
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+                } catch (e) {
+                    try {
+                        const lightJson = Object.assign({}, payload.json);
+                        delete lightJson.backgroundImage;
+                        payload.json = lightJson;
+                        localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+                    } catch (e2) {}
+                }
+            };
+
+            const loadFromStorage = () => {
+                try {
+                    const raw = localStorage.getItem(STORAGE_KEY);
+                    if (!raw) return;
+                    const state = JSON.parse(raw);
+                    isRespondingToHistory = true;
+
+                    if (state.stockId !== undefined) document.getElementById('stock-id').value = state.stockId;
+                    if (state.lineWidth !== undefined) {
+                        document.getElementById('line-width').value = state.lineWidth;
+                        currentLineWidth = parseInt(state.lineWidth, 10) || 3;
+                    }
+                    if (state.fontSize !== undefined) {
+                        document.getElementById('font-size').value = state.fontSize;
+                        currentFontSize = parseInt(state.fontSize, 10) || 24;
+                    }
+                    if (state.canvasSize !== undefined) document.getElementById('canvas-size').value = state.canvasSize;
+                    if (state.canvasRatio !== undefined) document.getElementById('canvas-ratio').value = state.canvasRatio;
+                    if (state.canvasOrientation !== undefined) document.getElementById('canvas-orientation').value = state.canvasOrientation;
+                    if (state.zoom !== undefined) {
+                        document.getElementById('zoom-slider').value = state.zoom;
+                        document.getElementById('zoom-value').innerText = `${state.zoom}%`;
+                        currentZoom = parseInt(state.zoom, 10) / 100;
+                    }
+                    if (state.currentColor) {
+                        currentColor = state.currentColor;
+                        document.querySelectorAll('.color-swatch').forEach(s => {
+                            s.classList.toggle('active-color', s.getAttribute('data-color') === currentColor);
+                        });
+                    }
+                    if (state.baseWidth && state.baseHeight) {
+                        baseWidth = state.baseWidth;
+                        baseHeight = state.baseHeight;
+                    }
+                    applyCanvasSize();
+
+                    if (state.json) {
+                        canvas.loadFromJSON(state.json, () => {
+                            currentBgImage = canvas.backgroundImage || null;
+                            canvas.renderAll();
+                            historyStack = [{ baseWidth, baseHeight, json: state.json }];
+                            historyIndex = 0;
+                            isRespondingToHistory = false;
+                        });
+                    } else {
+                        isRespondingToHistory = false;
+                    }
+                } catch (e) {
+                    isRespondingToHistory = false;
+                }
+            };
+
             const workspace = document.getElementById('workspace');
 
             const getPointerPos = (e) => {
@@ -390,6 +471,7 @@
                 document.getElementById('zoom-value').innerText = `${val}%`;
                 currentZoom = parseInt(val) / 100;
                 applyCanvasSize();
+                persistToStorage();
             });
 
             // 觸控雙指縮放與獨立容器平移處理
@@ -457,6 +539,7 @@
                 historyStack.push(state);
                 historyIndex++;
                 if (historyStack.length > 30) { historyStack.shift(); historyIndex--; }
+                persistToStorage(state);
             };
 
             canvas.on('object:added', (e) => { if (e.target && e.target.id === 'temp-polyline') return; saveState(); });
@@ -476,6 +559,7 @@
                         document.getElementById('canvas-orientation').value = (state.baseWidth >= state.baseHeight) ? 'landscape' : 'portrait';
                         canvas.renderAll();
                         isRespondingToHistory = false;
+                        persistToStorage(state);
                     });
                 } else alert('已經沒有上一個動作可以復原囉！');
             });
@@ -515,6 +599,10 @@
 
             initHistory();
             setToolMode('select');
+            loadFromStorage();
+            document.getElementById('stock-id').addEventListener('input', () => persistToStorage());
+            document.getElementById('line-width').addEventListener('input', () => persistToStorage());
+            document.getElementById('font-size').addEventListener('change', () => persistToStorage());
 
             document.querySelectorAll('.tool-btn').forEach(btn => {
                 btn.addEventListener('click', (e) => {
@@ -677,6 +765,7 @@
                 document.getElementById('canvas-ratio').value = 'auto'; updateBaseDimensions(null);
                 currentZoom = 1; document.getElementById('zoom-slider').value = 100; document.getElementById('zoom-value').innerText = '100%';
                 applyCanvasSize(); initHistory(); document.getElementById('image-upload').value = '';
+                try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
             });
 
             document.getElementById('btn-download').addEventListener('click', async () => {

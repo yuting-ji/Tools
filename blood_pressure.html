@@ -323,13 +323,44 @@
         }
     }
 
+    const STORAGE_KEY = 'antigravity_blood_pressure_v1';
+
+    function saveState() {
+        try {
+            const inputs = Array.from(document.querySelectorAll('#export-area input'));
+            const values = inputs.map(el => el.value);
+            localStorage.setItem(STORAGE_KEY, JSON.stringify({ values }));
+        } catch (e) {}
+    }
+
+    function loadState() {
+        try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (!raw) return;
+            const state = JSON.parse(raw);
+            if (Array.isArray(state.values)) {
+                const inputs = document.querySelectorAll('#export-area input');
+                state.values.forEach((val, idx) => {
+                    if (inputs[idx] !== undefined) inputs[idx].value = val;
+                });
+            }
+            evaluateBP();
+        } catch (e) {}
+    }
+
     document.querySelectorAll('.bp-input').forEach(input => {
         input.addEventListener('input', evaluateBP);
     });
 
+    document.getElementById('export-area').addEventListener('input', saveState);
+    document.getElementById('export-area').addEventListener('change', saveState);
+
+    window.addEventListener('DOMContentLoaded', loadState);
+
     function clearData() {
         if(confirm("確定要清除所有填寫的資料嗎？")) {
             document.querySelectorAll('input').forEach(input => input.value = '');
+            try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
         }
     }
 
